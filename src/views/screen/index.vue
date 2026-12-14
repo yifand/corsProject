@@ -381,8 +381,6 @@ export default {
     },
     // result: { blacklist, nonBlackLock, nonBlackName, expired, inactive }
     updateAbnormalChart(result) {
-      console.log({ result });
-
       if (!this.abnormalChart) return
       this.abnormalChart.setOption({
         series: ABNORMAL_CATEGORIES.map((c, i) => ({

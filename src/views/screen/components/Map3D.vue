@@ -5,44 +5,45 @@
 <script>
 import * as echarts from 'echarts'
 import 'echarts-gl'
-import hangzhouGeo from '@/assets/geo/hangzhou.json'
+import chongqingGeo from '@/assets/geo/chongqing.json'
 import baseImg from '@/assets/images/底座.png'
 import labelBgImg from '@/assets/images/框(4).png'
 import mapBgImg from '@/assets/images/map_bg.png'
 
-/* 各区县 mock 数值（取自设计稿） */
-const DISTRICT_VALUES = {
-  上城区: 5680,
-  拱墅区: 4530,
-  西湖区: 3920,
-  滨江区: 6210,
-  萧山区: 1782,
-  余杭区: 3920,
-  富阳区: 3002,
-  临安区: 76282,
-  钱塘区: 10839,
-  临平区: 3920,
-  桐庐县: 29372,
-  淳安县: 12234567,
-  建德市: 10730
-}
-
-/* 城区标签密集，抬高部分区县的悬浮高度避免互相遮挡（默认 4.5） */
+/* 中心城区标签密集，抬高部分区县的悬浮高度避免互相遮挡（默认 4.5） */
 const DISTRICT_ALTITUDES = {
-  临平区: 8,
-  拱墅区: 6.5,
-  上城区: 9,
-  西湖区: 5.5,
-  滨江区: 7,
-  萧山区: 5
+  渝中区: 9,
+  南岸区: 8.5,
+  江北区: 7.5,
+  九龙坡区: 6.5,
+  沙坪坝区: 6,
+  大渡口区: 5.5,
+  渝北区: 5
 }
 
 
 export default {
   name: 'Map3D',
+  props: {
+    // 站点分布（文档 3.2）：[{ areaName, stationNbr, onlineNbr, abnormalNbr }]
+    // areaName 为重庆区县名，与 geojson 的 properties.name 匹配，匹配不上时数值显示 0
+    distribution: {
+      type: Array,
+      default: () => []
+    }
+  },
   data() {
     return {
       chart: null
+    }
+  },
+  watch: {
+    distribution() {
+      if (this.chart) {
+        this.chart.setOption({
+          series: [{ id: 'districtValues', data: this.buildPins() }]
+        })
+      }
     }
   },
   mounted() {
@@ -72,20 +73,25 @@ export default {
     handleResize() {
       if (this.chart) this.chart.resize()
     },
-    initMap() {
-      echarts.registerMap('hangzhou', hangzhouGeo)
-
-      /* 标签图钉：定位到每个区县的中心点，value[2] 为悬浮高度，value[3] 为展示数值 */
-      const pins = hangzhouGeo.features.map(f => {
+    /* 标签图钉：定位到每个区县的中心点，value[2] 为悬浮高度，value[3] 为展示数值（站点数） */
+    buildPins() {
+      const valueMap = {}
+      this.distribution.forEach(d => { valueMap[d.areaName] = d.stationNbr })
+      return chongqingGeo.features.map(f => {
         const name = f.properties.name
         return {
           name,
-          value: [...f.properties.center, DISTRICT_ALTITUDES[name] || 4.5, DISTRICT_VALUES[name] || 0]
+          value: [...f.properties.center, DISTRICT_ALTITUDES[name] || 4.5, valueMap[name] || 0]
         }
       })
+    },
+    initMap() {
+      echarts.registerMap('chongqing', chongqingGeo)
+
+      const pins = this.buildPins()
 
       /* 底座标记：贴在地图表面（高度略高于 regionHeight 2.5），与悬浮标签分开 */
-      const baseMarkers = hangzhouGeo.features.map(f => ({
+      const baseMarkers = chongqingGeo.features.map(f => ({
         name: f.properties.name,
         value: [...f.properties.center, 2.6, 0]
       }))
@@ -97,7 +103,7 @@ export default {
           /* 顶层 geo3D 组件：渲染挤压立体地图，同时作为 scatter3D 的坐标系。
              注意：不能用 series.map3D 代替，否则 scatter3D 会报 geo "0" not found */
           geo3D: {
-            map: 'hangzhou',
+            map: 'chongqing',
             boxWidth: 110,
             boxHeight: 7,
             regionHeight: 2.5,
@@ -132,7 +138,7 @@ export default {
             viewControl: {
               alpha: 45,
               beta: 0,
-              distance: 90,
+              distance: 120,
               minDistance: 60,
               maxDistance: 260,
               rotateSensitivity: 1,
@@ -144,6 +150,7 @@ export default {
             {
               type: 'scatter3D',
               name: 'baseMarkers',
+              id: 'baseMarkers',
               coordinateSystem: 'geo3D',
               symbol: 'none',
               symbolSize: 0,
@@ -161,6 +168,7 @@ export default {
             {
               type: 'scatter3D',
               name: 'districtValues',
+              id: 'districtValues',
               coordinateSystem: 'geo3D',
               symbol: 'none',
               symbolSize: 0,
@@ -168,12 +176,28 @@ export default {
                 show: true,
                 position: 'top',
                 distance: 18,
-                formatter: p => `${p.value[3]}\n${p.name}`,
+                formatter: p => `{num|${p.value[3]}}\n{name|${p.name}}`,
                 color: '#fff',
-                fontSize: 14,
-                fontWeight: 600,
-                lineHeight: 18,
-                padding: [8, 14],
+                rich: {
+                  num: {
+                    fontSize: 14,
+                    fontWeight: 600,
+                    align: 'center',
+                    lineHeight: 18,
+                    color: '#fff'
+                  },
+                  name: {
+                    fontSize: 12,
+                    align: 'center',
+                    lineHeight: 14,
+                    color: '#fff'
+                  }
+
+                },
+                align: 'center',
+                verticalAlign: 'middle',
+                minWidth: 160,
+                padding: [3, 8],
                 backgroundColor: { image: labelBgImg }
               },
               data: pins
